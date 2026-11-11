@@ -52,7 +52,14 @@
         {
           "cameraPermission": "O +Mães usa a câmera para verificar seu rosto no cadastro."
         }
-      ]
+      ],
+      "expo-router",
+        [
+          "expo-location",
+            {
+              "locationWhenInUsePermission": "Usamos sua localização para mostrar as delegacias mais próximas."
+            }
+        ]
     ],
     "experiments": {
       "typedRoutes": true
