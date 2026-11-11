@@ -19,7 +19,6 @@ export default function AjudaPage() {
 
       <View style={styles.content}>
         <View style={styles.centro}>
-          {/* Sem ação por enquanto. Quando estiver pronto: onAtivar={...} */}
           <BotaoEmergencia />
         </View>
 

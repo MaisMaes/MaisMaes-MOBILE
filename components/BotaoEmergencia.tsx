@@ -1,35 +1,195 @@
 import AppText from "@/components/AppText";
 import { Colors, Fonts, GlobalFontSize } from "@/constants/GlobalStyles";
-import { Pressable, StyleSheet, View } from "react-native";
+import DenunciaService from "@/service/DenunciaService";
+import PopupService from "@/utils/PopupService";
+import React, { useRef, useState } from "react";
+import { Animated, Pressable, StyleSheet, View } from "react-native";
 
 const COR_ALERTA = "#F0384F";
+const TEMPO_PRESS = 3000;
+const TEMPO_COOLDOWN = 10000;
 
 type Props = {
-  // espaço para acrescentar o chamado quando a pessoa segura o botão pelo tempo definido.
   onAtivar?: () => void;
   tempoMs?: number;
 };
 
-export default function BotaoEmergencia({ onAtivar, tempoMs = 3000 }: Props) {
+export default function BotaoEmergencia({ onAtivar, tempoMs = TEMPO_PRESS }: Props) {
   const segundos = Math.round(tempoMs / 1000);
+  const [pressionando, setPressionando] = useState(false);
+  const [contagem, setContagem] = useState<number | null>(null);
+  const [emCooldown, setEmCooldown] = useState(false);
+  const [contagemCooldown, setContagemCooldown] = useState(0);
+
+  const sonarAnim = useRef(new Animated.Value(0)).current;
+  const pressTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const contagemTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const cooldownTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const contagemCooldownRef = useRef<NodeJS.Timeout | null>(null);
+
+  const iniciarAnimacaoSonar = () => {
+    sonarAnim.setValue(0);
+    
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(sonarAnim, {
+          toValue: 1,
+          duration: 1000,
+          useNativeDriver: false,
+        }),
+        Animated.timing(sonarAnim, {
+          toValue: 0,
+          duration: 100,
+          useNativeDriver: false,
+        }),
+      ])
+    ).start();
+  };
+
+  const pararAnimacaoSonar = () => {
+    sonarAnim.setValue(0);
+  };
+
+  const iniciarContagem = () => {
+    let tempoRestante = segundos;
+    setContagem(tempoRestante);
+
+    contagemTimerRef.current = setInterval(() => {
+      tempoRestante -= 1;
+      setContagem(tempoRestante);
+
+      if (tempoRestante <= 0) {
+        if (contagemTimerRef.current) {
+          clearInterval(contagemTimerRef.current);
+        }
+      }
+    }, 1000);
+  };
+
+  const handlePressIn = () => {
+    if (emCooldown) return;
+
+    setPressionando(true);
+    iniciarAnimacaoSonar();
+    iniciarContagem();
+
+    pressTimerRef.current = setTimeout(async () => {
+      pararAnimacaoSonar();
+      setPressionando(false);
+      setContagem(null);
+
+      try {
+        await DenunciaService.criarDenuncia();
+        PopupService.success("Denúncia enviada com sucesso!");
+
+        // Ativar cooldown
+        setEmCooldown(true);
+        let tempoRestanteCooldown = Math.round(TEMPO_COOLDOWN / 1000);
+        setContagemCooldown(tempoRestanteCooldown);
+
+        contagemCooldownRef.current = setInterval(() => {
+          tempoRestanteCooldown -= 1;
+          setContagemCooldown(tempoRestanteCooldown);
+
+          if (tempoRestanteCooldown <= 0) {
+            if (contagemCooldownRef.current) {
+              clearInterval(contagemCooldownRef.current);
+            }
+            setEmCooldown(false);
+            setContagemCooldown(0);
+          }
+        }, 1000);
+
+        cooldownTimerRef.current = setTimeout(() => {
+          setEmCooldown(false);
+          setContagemCooldown(0);
+        }, TEMPO_COOLDOWN);
+      } catch (error) {
+        PopupService.error("Erro ao enviar denúncia. Tente novamente.");
+        console.error(error);
+      }
+    }, tempoMs);
+  };
+
+  const handlePressOut = () => {
+    if (!pressionando) return;
+
+    setPressionando(false);
+
+    if (pressTimerRef.current) {
+      clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+
+    if (contagemTimerRef.current) {
+      clearInterval(contagemTimerRef.current);
+      contagemTimerRef.current = null;
+    }
+
+    setContagem(null);
+    pararAnimacaoSonar();
+  };
+
+  const sonarScale = sonarAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.8],
+  });
+
+  const sonarOpacity = sonarAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.6, 0],
+  });
 
   return (
     <View style={styles.wrapper}>
+      <View style={styles.sonarContainer}>
+        {pressionando && (
+          <Animated.View
+            style={[
+              styles.sonar,
+              {
+                transform: [{ scale: sonarScale }],
+                opacity: sonarOpacity,
+              },
+            ]}
+          />
+        )}
+      </View>
+
       <Pressable
-        onLongPress={onAtivar}
-        delayLongPress={tempoMs}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        disabled={emCooldown}
         accessibilityRole="button"
         accessibilityLabel={`Emergência. Pressione por ${segundos} segundos.`}
-        style={({ pressed }) => [styles.circulo, pressed && styles.pressionado]}
+        style={({ pressed }) => [
+          styles.circulo,
+          pressed && !emCooldown && styles.pressionado,
+          pressionando && !emCooldown && styles.pressionandoAtivo,
+          emCooldown && styles.desabilitado,
+        ]}
       >
-        <View style={styles.losango}>
-          <AppText style={styles.exclamacao}>!</AppText>
-        </View>
+        {contagem !== null && pressionando ? (
+          <AppText style={styles.contagem}>{contagem}</AppText>
+        ) : (
+          <View style={styles.losango}>
+            <AppText style={[
+              styles.exclamacao,
+              emCooldown && styles.exclamacaoCinza
+            ]}>
+              !
+            </AppText>
+          </View>
+        )}
       </Pressable>
 
       <AppText style={styles.titulo}>Emergência</AppText>
-      <AppText style={styles.subtitulo}>
-        Pressione por {segundos} segundos
+      <AppText style={[styles.subtitulo, emCooldown && styles.subtituloCooldown]}>
+        {emCooldown
+          ? `Aguarde ${contagemCooldown}${contagemCooldown > 0 ? '...' : ''} segundos para fazer outra denúncia`
+          : pressionando
+          ? `Segure por mais tempo...`
+          : `Pressione por ${segundos} segundos`}
       </AppText>
     </View>
   );
@@ -38,6 +198,24 @@ export default function BotaoEmergencia({ onAtivar, tempoMs = 3000 }: Props) {
 const styles = StyleSheet.create({
   wrapper: {
     alignItems: "center",
+    position: "relative",
+  },
+  sonarContainer: {
+    position: "absolute",
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    alignItems: "center",
+    justifyContent: "center",
+    top: -65,
+  },
+  sonar: {
+    position: "absolute",
+    width: 250,
+    height: 250,
+    borderRadius: 125,
+    borderWidth: 2,
+    borderColor: COR_ALERTA,
   },
   circulo: {
     width: 150,
@@ -56,6 +234,13 @@ const styles = StyleSheet.create({
   pressionado: {
     transform: [{ scale: 0.96 }],
   },
+  pressionandoAtivo: {
+    backgroundColor: "#FFE6E6",
+  },
+  desabilitado: {
+    backgroundColor: "#E8E8E8",
+    opacity: 0.6,
+  },
   losango: {
     width: 62,
     height: 62,
@@ -73,6 +258,16 @@ const styles = StyleSheet.create({
     color: COR_ALERTA,
     transform: [{ rotate: "-45deg" }],
   },
+  exclamacaoCinza: {
+    color: Colors.cinzaClaro,
+  },
+  contagem: {
+    fontSize: 50,
+    lineHeight: 60,
+    fontFamily: Fonts.bold,
+    color: COR_ALERTA,
+    textAlign: "center",
+  },
   titulo: {
     fontSize: GlobalFontSize.subtitle,
     fontFamily: Fonts.bold,
@@ -81,5 +276,11 @@ const styles = StyleSheet.create({
   subtitulo: {
     fontSize: GlobalFontSize.text,
     color: Colors.cinzaClaro,
+    textAlign: "center",
+    maxWidth: 280,
+  },
+  subtituloCooldown: {
+    color: Colors.cinzaClaro,
+    fontFamily: Fonts.semibold,
   },
 });
