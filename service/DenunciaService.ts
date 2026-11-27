@@ -1,13 +1,19 @@
 import api from "@/api";
 
+export type EnderecoDenuncia = {
+  estado: string;
+  bairro: string;
+  rua: string;
+  cep: string;
+  numero: string;
+  enderecoFormatado: string;
+  latitude: number;
+  longitude: number;
+};
+
 export default class DenunciaService {
-  static async criarDenuncia(): Promise<void> {
-    try {
-      const response = await api.post("/denuncias/criar");
-      console.log("Denúncia criada com sucesso:", response.data);
-    } catch (error) {
-      console.error("Erro ao criar denúncia:", error);
-      throw error;
-    }
+  static async criarDenuncia(endereco?: EnderecoDenuncia): Promise<void> {
+    console.log("Denúncia criada com sucesso. Endereço:", endereco);
+    await api.post("denuncias/criar", endereco ? { endereco } : undefined);
   }
 }

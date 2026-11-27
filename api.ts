@@ -2,7 +2,7 @@ import axios from "axios";
 import TokenService from "./service/TokenService";
 
 
-export const BASE_URL = "http://192.168.1.113:8080/";
+export const BASE_URL = "http://192.168.1.108:8080/";
 
 
 const api = axios.create({

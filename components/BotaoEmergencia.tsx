@@ -1,6 +1,7 @@
 import AppText from "@/components/AppText";
 import { Colors, Fonts, GlobalFontSize } from "@/constants/GlobalStyles";
 import DenunciaService from "@/service/DenunciaService";
+import { obterEnderecoDenuncia } from "@/service/LocalizacaoDenunciaService";
 import PopupService from "@/utils/PopupService";
 import React, { useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
@@ -20,7 +21,10 @@ export default function BotaoEmergencia({ onAtivar, tempoMs = TEMPO_PRESS }: Pro
   const [contagem, setContagem] = useState<number | null>(null);
   const [emCooldown, setEmCooldown] = useState(false);
   const [contagemCooldown, setContagemCooldown] = useState(0);
+  const [enviando, setEnviando] = useState(false);
 
+  const enviandoRef = useRef(false);
+  const tentativaRef = useRef<{ cancelada: boolean } | null>(null);
   const sonarAnim = useRef(new Animated.Value(0)).current;
   const pressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const contagemTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -67,8 +71,11 @@ export default function BotaoEmergencia({ onAtivar, tempoMs = TEMPO_PRESS }: Pro
   };
 
   const handlePressIn = () => {
-    if (emCooldown) return;
+    if (emCooldown || enviandoRef.current || tentativaRef.current) return;
 
+    const tentativa = { cancelada: false };
+    tentativaRef.current = tentativa;
+    const enderecoPromise = obterEnderecoDenuncia(tentativa);
     setPressionando(true);
     iniciarAnimacaoSonar();
     iniciarContagem();
@@ -77,10 +84,18 @@ export default function BotaoEmergencia({ onAtivar, tempoMs = TEMPO_PRESS }: Pro
       pararAnimacaoSonar();
       setPressionando(false);
       setContagem(null);
+      tentativaRef.current = null;
+      enviandoRef.current = true;
+      setEnviando(true);
 
       try {
-        await DenunciaService.criarDenuncia();
-        PopupService.success("Denúncia enviada com sucesso!");
+        const { endereco, aviso } = await enderecoPromise;
+        await DenunciaService.criarDenuncia(endereco);
+        if (endereco) {
+          PopupService.success("Denúncia enviada com sucesso!");
+        } else {
+          PopupService.info(`Denúncia enviada sem endereço. ${aviso ?? "Não foi possível obter a localização."}`);
+        }
 
         // Ativar cooldown
         setEmCooldown(true);
@@ -104,15 +119,19 @@ export default function BotaoEmergencia({ onAtivar, tempoMs = TEMPO_PRESS }: Pro
           setEmCooldown(false);
           setContagemCooldown(0);
         }, TEMPO_COOLDOWN);
-      } catch (error) {
+      } catch {
         PopupService.error("Erro ao enviar denúncia. Tente novamente.");
-        console.error(error);
+      } finally {
+        enviandoRef.current = false;
+        setEnviando(false);
       }
     }, tempoMs);
   };
 
   const handlePressOut = () => {
-    if (!pressionando) return;
+    if (!tentativaRef.current) return;
+    tentativaRef.current.cancelada = true;
+    tentativaRef.current = null;
 
     setPressionando(false);
 
@@ -159,7 +178,7 @@ export default function BotaoEmergencia({ onAtivar, tempoMs = TEMPO_PRESS }: Pro
       <Pressable
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        disabled={emCooldown}
+        disabled={emCooldown || enviando}
         accessibilityRole="button"
         accessibilityLabel={`Emergência. Pressione por ${segundos} segundos.`}
         style={({ pressed }) => [
@@ -185,7 +204,9 @@ export default function BotaoEmergencia({ onAtivar, tempoMs = TEMPO_PRESS }: Pro
 
       <AppText style={styles.titulo}>Emergência</AppText>
       <AppText style={[styles.subtitulo, emCooldown && styles.subtituloCooldown]}>
-        {emCooldown
+        {enviando
+          ? "Enviando denúncia..."
+          : emCooldown
           ? `Aguarde ${contagemCooldown}${contagemCooldown > 0 ? '...' : ''} segundos para fazer outra denúncia`
           : pressionando
           ? `Segure por mais tempo...`
