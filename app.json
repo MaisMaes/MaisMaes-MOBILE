@@ -46,7 +46,20 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-audio",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "O +Mães usa a câmera para verificar seu rosto no cadastro."
+        }
+      ],
+      "expo-router",
+        [
+          "expo-location",
+            {
+              "locationWhenInUsePermission": "Usamos sua localização para mostrar delegacias próximas e incluí-la na denúncia de emergência."
+            }
+        ]
     ],
     "experiments": {
       "typedRoutes": true
