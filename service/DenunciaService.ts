@@ -11,9 +11,18 @@ export type EnderecoDenuncia = {
   longitude: number;
 };
 
+export type DenunciaCriada = {
+  id: number;
+  status: string;
+};
+
 export default class DenunciaService {
-  static async criarDenuncia(endereco?: EnderecoDenuncia): Promise<void> {
-    console.log("Denúncia criada com sucesso. Endereço:", endereco);
-    await api.post("denuncias/criar", endereco ? { endereco } : undefined);
+  static async criarDenuncia(endereco?: EnderecoDenuncia): Promise<DenunciaCriada> {
+    const response = await api.post<DenunciaCriada>(
+      "denuncias/criar",
+      endereco ? { endereco } : undefined,
+    );
+    console.log("Denúncia criada com sucesso. ID:", response.data.id, "Endereço:", endereco);
+    return response.data;
   }
 }
